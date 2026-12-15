@@ -1,5 +1,6 @@
 "use server";
 
+import { hexclaveServerApp } from "@/stack/server";
 import { redirect } from "next/navigation";
 
 export type CreateArticleInput = {
@@ -16,18 +17,30 @@ export type UpdateArticleInput = {
 };
 
 export async function createArticle(data: CreateArticleInput) {
+  const user = hexclaveServerApp.getUser();
+  if (!user) {
+    throw new Error("❌ Unauthorized");
+  }
   // TODO: Replace with actual database call
   console.log("✨ createArticle called:", data);
   return { success: true, message: "Article create logged (stub)" };
 }
 
 export async function updateArticle(id: string, data: UpdateArticleInput) {
+  const user = hexclaveServerApp.getUser();
+  if (!user) {
+    throw new Error("❌ Unauthorized");
+  }
   // TODO: Replace with actual database update
   console.log("📝 updateArticle called:", { id, ...data });
   return { success: true, message: `Article ${id} update logged (stub)` };
 }
 
 export async function deleteArticle(id: string) {
+  const user = hexclaveServerApp.getUser();
+  if (!user) {
+    throw new Error("❌ Unauthorized");
+  }
   // TODO: Replace with actual database delete
   console.log("🗑️ deleteArticle called:", id);
   return { success: true, message: `Article ${id} delete logged (stub)` };
