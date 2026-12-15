@@ -1,3 +1,4 @@
+import { dirname } from "node:path";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
@@ -9,6 +10,7 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+    root: dirname(__filename),
   },
 };
 
