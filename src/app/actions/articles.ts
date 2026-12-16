@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { authorizeUserToEditArticle } from "@/db/authz";
 import db from "@/db/index";
 import { articles } from "@/db/schema";
+import { ensureUserExists } from "@/db/sync-user";
 import { hexclaveServerApp } from "@/stack/server";
 
 export type CreateArticleInput = {
@@ -25,18 +26,26 @@ export async function createArticle(data: CreateArticleInput) {
   if (!user) {
     throw new Error("❌ Unauthorized");
   }
+  await ensureUserExists(user);
   // TODO: Replace with actual database call
   console.log("✨ createArticle called:", data);
 
-  await db.insert(articles).values({
-    title: data.title,
-    content: data.content,
-    slug: `${Date.now()}`,
-    published: true,
-    authorId: user.id,
-  });
+  const [article] = await db
+    .insert(articles)
+    .values({
+      title: data.title,
+      content: data.content,
+      slug: `${Date.now()}`,
+      published: true,
+      authorId: user.id,
+    })
+    .returning({ id: articles.id });
 
-  return { success: true, message: "Article create logged" };
+  if (!article) {
+    throw new Error("Article creation did not return an ID");
+  }
+
+  return article;
   // return { success: true, message: "Article create logged (stub)" };
 }
 
@@ -57,6 +66,7 @@ export async function updateArticle(id: string, data: UpdateArticleInput) {
     .set({
       title: data.title,
       content: data.content,
+      imageUrl: data.imageUrl ?? undefined,
     })
     .where(eq(articles.id, +id));
 
