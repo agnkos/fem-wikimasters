@@ -7,6 +7,7 @@ import db from "@/db/index";
 import { articles } from "@/db/schema";
 import { ensureUserExists } from "@/db/sync-user";
 import { hexclaveServerApp } from "@/stack/server";
+import redis from "@/cache";
 
 export type CreateArticleInput = {
   title: string;
@@ -30,7 +31,7 @@ export async function createArticle(data: CreateArticleInput) {
   // TODO: Replace with actual database call
   console.log("✨ createArticle called:", data);
 
-  const [article] = await db
+  const response = await db
     .insert(articles)
     .values({
       title: data.title,
@@ -38,14 +39,15 @@ export async function createArticle(data: CreateArticleInput) {
       slug: `${Date.now()}`,
       published: true,
       authorId: user.id,
+      imageUrl: data.imageUrl ?? undefined,
     })
     .returning({ id: articles.id });
 
-  if (!article) {
-    throw new Error("Article creation did not return an ID");
-  }
+  redis.del("articles:all");
 
-  return article;
+  const articleId = response[0]?.id;
+  return { success: true, message: "Article create logged", id: articleId };
+
   // return { success: true, message: "Article create logged (stub)" };
 }
 
