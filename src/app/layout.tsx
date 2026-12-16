@@ -1,7 +1,7 @@
-import type { Metadata } from "next";
 import { HexclaveProvider, HexclaveTheme } from "@hexclave/next";
-import { hexclaveClientApp } from "../stack/client";
+import type { Metadata } from "next";
 import { Geist, Geist_Mono, Inter } from "next/font/google";
+import { hexclaveClientApp } from "../stack/client";
 import "./globals.css";
 import { NavBar } from "@/components/nav/nav-bar";
 import { cn } from "@/lib/utils";
@@ -36,10 +36,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         inter.variable,
       )}
     >
-      <body className="min-h-full flex flex-col"><HexclaveProvider app={hexclaveClientApp}><HexclaveTheme>
-        <NavBar />
-        {children}
-      </HexclaveTheme></HexclaveProvider></body>
+      <body className="min-h-full flex flex-col">
+        <HexclaveProvider app={hexclaveClientApp}>
+          <HexclaveTheme>
+            <NavBar />
+            {children}
+          </HexclaveTheme>
+        </HexclaveProvider>
+      </body>
     </html>
   );
 }

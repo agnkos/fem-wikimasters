@@ -22,6 +22,7 @@ interface WikiArticleViewerProps {
   article: ViewerArticle;
   canEdit?: boolean;
   pageviews?: number | null;
+  isEditing?: boolean;
 }
 
 export default function WikiArticleViewer({

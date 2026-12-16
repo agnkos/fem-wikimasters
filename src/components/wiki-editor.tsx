@@ -1,249 +1,303 @@
 "use client";
 
-import { Calendar, ChevronRight, Edit, Home, Trash, User } from "lucide-react";
-import Image from "next/image";
-import Link from "next/link";
-import ReactMarkdown from "react-markdown";
-import { deleteArticleForm } from "@/app/actions/articles";
-import { Badge } from "@/components/ui/badge";
+import MDEditor from "@uiw/react-md-editor";
+import { Upload, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import type React from "react";
+import { useState } from "react";
+import { createArticle, updateArticle } from "@/app/actions/articles";
+import { uploadFile } from "@/app/actions/upload";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
-interface ViewerArticle {
-  title: string;
-  author: string | null;
-  id: number;
-  content: string;
-  createdAt: string;
-  imageUrl?: string | null;
+interface WikiEditorProps {
+  initialTitle?: string;
+  initialContent?: string;
+  isEditing?: boolean;
+  articleId?: string;
+  userId?: string;
 }
 
-interface WikiArticleViewerProps {
-  article: ViewerArticle;
-  canEdit?: boolean;
-  pageviews?: number | null;
+interface FormErrors {
+  title?: string;
+  content?: string;
 }
 
-export default function WikiArticleViewer({
-  article,
-  canEdit = false,
-}: WikiArticleViewerProps) {
-  // Format date for display
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    return date.toLocaleDateString("en-US", {
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-    });
+export default function WikiEditor({
+  initialTitle = "",
+  initialContent = "",
+  isEditing = false,
+  articleId,
+  userId = "user-1",
+}: WikiEditorProps) {
+  const [title, setTitle] = useState(initialTitle);
+  const [content, setContent] = useState(initialContent);
+  const [files, setFiles] = useState<File[]>([]);
+  const [errors, setErrors] = useState<FormErrors>({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const router = useRouter();
+
+  // Validate form
+  const validateForm = (): boolean => {
+    const newErrors: FormErrors = {};
+
+    if (!title.trim()) {
+      newErrors.title = "Title is required";
+    }
+
+    if (!content.trim()) {
+      newErrors.content = "Content is required";
+    }
+
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
   };
+
+  // Handle file upload
+  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFiles = event.target.files;
+    if (selectedFiles) {
+      const newFiles = Array.from(selectedFiles);
+      setFiles((prev) => [...prev, ...newFiles]);
+    }
+  };
+
+  // Remove file
+  const removeFile = (index: number) => {
+    setFiles((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  // Handle form submission using Server Actions
+  // We import server actions and call them from the client component.
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+
+    if (!validateForm()) return;
+
+    setIsSubmitting(true);
+
+    try {
+      let imageUrl: string | undefined;
+
+      // If there's at least one file, upload the first one via server action
+      if (files.length > 0) {
+        const fd = new FormData();
+        fd.append("files", files[0]);
+        // uploadFile is a server action imported below
+        const uploaded = await uploadFile(fd);
+        imageUrl = uploaded?.url;
+      }
+
+      const payload = {
+        title: title.trim(),
+        content: content.trim(),
+        imageUrl,
+        authorId: userId,
+      };
+
+      if (isEditing && articleId) {
+        await updateArticle(articleId, payload);
+        // Redirect to article page after successful update
+        router.push(`/wiki/${articleId}`);
+      } else {
+        const result = await createArticle(payload);
+        // Redirect to article page after successful create
+        if (result.id) {
+          router.push(`/wiki/${result.id}`);
+        } else {
+          router.push("/");
+        }
+      }
+    } catch (err) {
+      console.error("Error submitting article:", err);
+      alert("Failed to submit article");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // Handle cancel
+  const handleCancel = () => {
+    // In a real app, you would navigate back
+    const shouldLeave = window.confirm(
+      "Are you sure you want to cancel? Any unsaved changes will be lost.",
+    );
+    if (shouldLeave) {
+      console.log("User cancelled editing");
+      // navigation logic would go here
+    }
+  };
+
+  const pageTitle = isEditing ? "Edit Article" : "Create New Article";
 
   return (
     <div className="container mx-auto px-4 py-8 max-w-4xl">
-      {/* Breadcrumb Navigation */}
-      <nav className="flex items-center space-x-2 text-sm text-muted-foreground mb-6">
-        <Link
-          href="/"
-          className="flex items-center hover:text-foreground transition-colors"
-        >
-          <Home className="h-4 w-4 mr-1" />
-          Home
-        </Link>
-        <ChevronRight className="h-4 w-4" />
-        <span className="text-foreground font-medium">{article.title}</span>
-      </nav>
-
-      {/* Article Header */}
-      <div className="flex justify-between items-start mb-6">
-        <div className="flex-1">
-          <h1 className="text-4xl font-bold text-foreground mb-4">
-            {article.title}
-          </h1>
-
-          {/* Article Metadata */}
-          <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
-            <div className="flex items-center">
-              <User className="h-4 w-4 mr-1" />
-              <span>By {article.author ?? "Unknown"}</span>
-            </div>
-            <div className="flex items-center">
-              <Calendar className="h-4 w-4 mr-1" />
-              <span>{formatDate(article.createdAt)}</span>
-            </div>
-            <div className="flex items-center">
-              <Badge variant="secondary">Article</Badge>
-            </div>
-          </div>
-        </div>
-
-        {/* Edit Button - Only shown if user has edit permissions */}
-        {canEdit && (
-          <div className="ml-4 flex items-center gap-2">
-            <Link href={`/wiki/edit/${article.id}`} className="cursor-pointer">
-              <Button variant="outline" className="cursor-pointer">
-                <Edit className="h-4 w-4 mr-2" />
-                Edit Article
-              </Button>
-            </Link>
-
-            {/* Delete form calls the server action wrapper */}
-            <form action={deleteArticleForm}>
-              <input type="hidden" name="id" value={String(article.id)} />
-              <Button
-                type="submit"
-                variant="destructive"
-                className="ml-2 cursor-pointer"
-              >
-                <Trash className="h-4 w-4 mr-2" />
-                Delete
-              </Button>
-            </form>
-          </div>
+      <div className="mb-8">
+        <h1 className="text-3xl font-bold">{pageTitle}</h1>
+        {isEditing && articleId && (
+          <p className="text-muted-foreground mt-2">
+            Editing article ID: {articleId}
+          </p>
         )}
       </div>
 
-      {/* Article Content */}
-      <Card>
-        <CardContent className="pt-6">
-          {/* Article Image - Display if exists */}
-          {article.imageUrl && (
-            <div className="mb-8">
-              <div className="relative w-full h-64 md:h-80 rounded-lg overflow-hidden">
-                <Image
-                  src={article.imageUrl}
-                  alt={`Image for ${article.title}`}
-                  fill
-                  className="object-cover"
-                  priority
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {/* Title Section */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Article Title</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              <Label htmlFor="title">Title *</Label>
+              <Input
+                id="title"
+                name="title"
+                type="text"
+                placeholder="Enter article title..."
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className={errors.title ? "border-destructive" : ""}
+              />
+              {errors.title && (
+                <p className="text-sm text-destructive">{errors.title}</p>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Content Section */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Article Content</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              <Label htmlFor="content">Content (Markdown) *</Label>
+              <div
+                className={`border rounded-md ${
+                  errors.content ? "border-destructive" : ""
+                }`}
+              >
+                <MDEditor
+                  value={content}
+                  onChange={(val) => setContent(val || "")}
+                  preview="edit"
+                  hideToolbar={false}
+                  visibleDragbar={false}
+                  textareaProps={{
+                    name: "content",
+                    placeholder: "Write your article content in Markdown...",
+                    style: { fontSize: 14, lineHeight: 1.5 },
+                    // make these explicit so SSR and client output match exactly
+                    // server-rendered HTML used autoCapitalize="none" — keep that value
+                    autoCapitalize: "none",
+                    autoComplete: "off",
+                    autoCorrect: "off",
+                    spellCheck: false,
+                  }}
                 />
               </div>
+              {errors.content && (
+                <p className="text-sm text-destructive">{errors.content}</p>
+              )}
             </div>
-          )}
+          </CardContent>
+        </Card>
 
-          {/* Rendered Markdown Content */}
-          <div className="prose prose-stone dark:prose-invert max-w-none">
-            <ReactMarkdown
-              components={{
-                // Customize heading styles
-                h1: ({ children }) => (
-                  <h1 className="text-3xl font-bold mt-8 mb-4 text-foreground">
-                    {children}
-                  </h1>
-                ),
-                h2: ({ children }) => (
-                  <h2 className="text-2xl font-semibold mt-6 mb-3 text-foreground">
-                    {children}
-                  </h2>
-                ),
-                h3: ({ children }) => (
-                  <h3 className="text-xl font-semibold mt-4 mb-2 text-foreground">
-                    {children}
-                  </h3>
-                ),
-                // Customize paragraph styles
-                p: ({ children }) => (
-                  <p className="mb-4 text-foreground leading-7">{children}</p>
-                ),
-                // Customize list styles
-                ul: ({ children }) => (
-                  <ul className="mb-4 ml-6 list-disc text-foreground">
-                    {children}
-                  </ul>
-                ),
-                ol: ({ children }) => (
-                  <ol className="mb-4 ml-6 list-decimal text-foreground">
-                    {children}
-                  </ol>
-                ),
-                li: ({ children }) => (
-                  <li className="mb-1 text-foreground">{children}</li>
-                ),
-                // Customize code styles
-                code: ({ children, className }) => {
-                  const isInline = !className;
-                  return isInline ? (
-                    <code className="bg-muted px-1.5 py-0.5 rounded text-sm font-mono text-foreground">
-                      {children}
-                    </code>
-                  ) : (
-                    <code className={className}>{children}</code>
-                  );
-                },
-                pre: ({ children }) => (
-                  <pre className="bg-muted p-4 rounded-lg overflow-x-auto mb-4 text-sm">
-                    {children}
-                  </pre>
-                ),
-                // Customize blockquote styles
-                blockquote: ({ children }) => (
-                  <blockquote className="border-l-4 border-muted-foreground pl-4 italic my-4 text-muted-foreground">
-                    {children}
-                  </blockquote>
-                ),
-                // Customize link styles
-                a: ({ children, href }) => (
-                  <a
-                    href={href}
-                    className="text-primary hover:underline font-medium"
-                    target="_blank"
-                    rel="noopener noreferrer"
+        {/* File Upload Section */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Attachments</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-4">
+              <div className="border-2 border-dashed border-muted-foreground/25 rounded-lg p-6 text-center">
+                <Upload className="mx-auto h-12 w-12 text-muted-foreground/50 mb-4" />
+                <div className="space-y-2">
+                  <Label
+                    htmlFor="file-upload"
+                    className="cursor-pointer text-sm font-medium"
                   >
-                    {children}
-                  </a>
-                ),
-                // Customize table styles
-                table: ({ children }) => (
-                  <div className="overflow-x-auto mb-4">
-                    <table className="min-w-full border-collapse border border-border">
-                      {children}
-                    </table>
+                    Click to upload files
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    Upload images, documents, or other files to attach to your
+                    article
+                  </p>
+                </div>
+                <Input
+                  id="file-upload"
+                  type="file"
+                  multiple
+                  onChange={handleFileUpload}
+                  className="sr-only"
+                />
+              </div>
+
+              {/* Display uploaded files */}
+              {files.length > 0 && (
+                <div className="space-y-2">
+                  <Label className="text-sm font-medium">Uploaded Files:</Label>
+                  <div className="space-y-2">
+                    {files.map((file, index) => (
+                      <div
+                        // biome-ignore lint/suspicious/noArrayIndexKey: the order won't change
+                        key={index}
+                        className="flex items-center justify-between p-2 bg-muted rounded-md"
+                      >
+                        <div className="flex items-center space-x-2">
+                          <span className="text-sm font-medium">
+                            {file.name}
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            ({(file.size / 1024).toFixed(1)} KB)
+                          </span>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => removeFile(index)}
+                          className="h-8 w-8 p-0"
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    ))}
                   </div>
-                ),
-                th: ({ children }) => (
-                  <th className="border border-border bg-muted px-4 py-2 text-left font-semibold">
-                    {children}
-                  </th>
-                ),
-                td: ({ children }) => (
-                  <td className="border border-border px-4 py-2">{children}</td>
-                ),
-              }}
-            >
-              {article.content}
-            </ReactMarkdown>
-          </div>
-        </CardContent>
-      </Card>
+                </div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
 
-      {/* Footer Actions */}
-      <div className="mt-8 flex justify-between items-center">
-        <Link href="/">
-          <Button variant="outline">← Back to Articles</Button>
-        </Link>
-
-        {canEdit && (
-          <div className="flex items-center gap-2">
-            <Link href={`/wiki/edit/${article.id}`} className="cursor-pointer">
-              <Button className="cursor-pointer">
-                <Edit className="h-4 w-4 mr-2" />
-                Edit This Article
-              </Button>
-            </Link>
-
-            <form action={deleteArticleForm}>
-              <input type="hidden" name="id" value={String(article.id)} />
+        {/* Action Buttons */}
+        <Card>
+          <CardContent className="pt-6">
+            <div className="flex justify-end space-x-4">
               <Button
-                type="submit"
-                variant="destructive"
+                type="button"
+                variant="outline"
+                onClick={handleCancel}
+                disabled={isSubmitting}
                 className="cursor-pointer"
               >
-                <Trash className="h-4 w-4 mr-2" />
-                Delete
+                Cancel
               </Button>
-            </form>
-          </div>
-        )}
-      </div>
+              <Button
+                type="submit"
+                disabled={isSubmitting}
+                className="min-w-[100px] cursor-pointer"
+              >
+                {isSubmitting ? "Saving..." : "Save Article"}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </form>
     </div>
   );
 }
