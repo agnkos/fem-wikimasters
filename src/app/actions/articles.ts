@@ -2,12 +2,12 @@
 
 import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
+import redis from "@/cache";
 import { authorizeUserToEditArticle } from "@/db/authz";
 import db from "@/db/index";
 import { articles } from "@/db/schema";
 import { ensureUserExists } from "@/db/sync-user";
 import { hexclaveServerApp } from "@/stack/server";
-import redis from "@/cache";
 
 export type CreateArticleInput = {
   title: string;

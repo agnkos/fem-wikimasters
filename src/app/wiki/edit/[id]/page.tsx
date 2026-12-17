@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import WikiEditor from "@/components/wiki-editor";
-import { hexclaveServerApp } from "@/stack/server";
 import { getArticleById } from "@/lib/data/articles";
+import { hexclaveServerApp } from "@/stack/server";
 
 interface EditArticlePageProps {
   params: Promise<{
